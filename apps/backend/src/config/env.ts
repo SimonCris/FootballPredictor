@@ -61,6 +61,25 @@ export const env = {
   isOddsApiConfigured:
     !!process.env.ODDS_API_KEY && !process.env.ODDS_API_KEY.startsWith('CHANGE_ME'),
 
+  // CHANGE_ME (opzionale): abilita l'AI Supervisor (modello ONNX addestrato
+  // offline) per la scelta del bestPick finale al posto dello score
+  // euristico deterministico. Di default disabilitato: se true ma il
+  // modello/pacchetto onnxruntime-node non sono disponibili, il backend
+  // ricade automaticamente sullo score deterministico (nessun errore).
+  aiSupervisorEnabled: getEnv('AI_SUPERVISOR_ENABLED', 'false') === 'true',
+  // Percorso del modello ONNX, relativo alla root del pacchetto backend.
+  aiSupervisorModelPath: getEnv('AI_SUPERVISOR_MODEL_PATH', 'models/bestpick-model.onnx'),
+
+  // Database SQLite locale usato per persistere match e pronostici generati.
+  // Il path e' relativo alla root del pacchetto backend (apps/backend).
+  // `DB_SYNCHRONIZE=true` crea/aggiorna automaticamente lo schema in sviluppo.
+  // `DB_LOGGING=true` abilita il logging SQL TypeORM per debug.
+  // `RESULTS_SYNC_INTERVAL_MINUTES` controlla ogni quanto sincronizzare i risultati finali.
+  dbPath: getEnv('DB_PATH', 'predictor.db'),
+  dbSynchronize: getEnv('DB_SYNCHRONIZE', 'true') === 'true',
+  dbLogging: getEnv('DB_LOGGING', 'false') === 'true',
+  resultsSyncIntervalMinutes: getEnvInt('RESULTS_SYNC_INTERVAL_MINUTES', 60),
+
   httpTimeoutMs: getEnvInt('HTTP_TIMEOUT_MS', 8000),
   httpMaxRetries: getEnvInt('HTTP_MAX_RETRIES', 2),
 

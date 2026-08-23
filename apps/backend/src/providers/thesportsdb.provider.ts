@@ -260,6 +260,36 @@ export class TheSportsDbProvider implements MatchProvider {
     }
   }
 
+
+  async getFinishedMatchResult(
+    matchExternalId: string,
+    _leagueCode: string
+  ): Promise<{ homeGoals: number; awayGoals: number } | null> {
+    const nativeId = matchExternalId.split(':').pop();
+
+    return withRetry(
+      () =>
+        requestQueue.run(async () => {
+          const { data } = await this.client.get('/lookupevent.php', {
+            params: { id: nativeId },
+          });
+          const event = (data.events ?? [])[0] as TsdbEvent | undefined;
+          if (!event || mapTsdbStatus(event.strStatus) !== 'FINISHED') {
+            return null;
+          }
+
+          const homeGoals = Number(event.intHomeScore);
+          const awayGoals = Number(event.intAwayScore);
+          if (Number.isNaN(homeGoals) || Number.isNaN(awayGoals)) {
+            return null;
+          }
+
+          return { homeGoals, awayGoals };
+        }),
+      { maxRetries: env.httpMaxRetries }
+    );
+  }
+
   /**
    * Recupera la classifica corrente del campionato tramite lookuptable.php.
    * Come per eventsround.php, la chiave pubblica di test limita il numero di

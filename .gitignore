@@ -20,10 +20,13 @@ npm-debug.log*
 Thumbs.db
 
 # Variabili d'ambiente locali: non committare mai chiavi/segreti reali.
-.env
-.env.local
-apps/*/.env
-apps/*/.env.local
+#.env
+#.env.local
+#apps/*/.env
+#apps/*/.env.local
 
 # Test coverage
 coverage/
+#apps/backend/predictor.db
+#apps/backend/*.sqlite
+#apps/backend/*.sqlite-journal

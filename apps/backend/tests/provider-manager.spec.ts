@@ -33,6 +33,7 @@ function buildMockProvider(
       .fn()
       .mockResolvedValue({ totalMatches: 0, homeWins: 0, draws: 0, awayWins: 0 }),
     getStandings: jest.fn().mockResolvedValue([] as Standing[]),
+    getFinishedMatchResult: jest.fn().mockResolvedValue(null),
     ...overrides,
   };
 }
@@ -102,5 +103,21 @@ describe('ProviderManager fallback', () => {
     await manager.getStandings(buildLeague());
 
     expect(fallback.getStandings).toHaveBeenCalledTimes(1);
+  });
+
+  it('prova i provider in ordine anche per il recupero del risultato finale', async () => {
+    const primary = buildMockProvider('primary', {
+      getFinishedMatchResult: jest.fn().mockRejectedValue(new Error('timeout')),
+    });
+    const fallback = buildMockProvider('fallback', {
+      getFinishedMatchResult: jest.fn().mockResolvedValue({ homeGoals: 2, awayGoals: 1 }),
+    });
+    const manager = new ProviderManager([primary, fallback]);
+
+    const result = await manager.getFinishedMatchResult('match:1', 'SA');
+
+    expect(primary.getFinishedMatchResult).toHaveBeenCalledTimes(1);
+    expect(fallback.getFinishedMatchResult).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ homeGoals: 2, awayGoals: 1 });
   });
 });

@@ -67,6 +67,11 @@ import { getOrSetCache } from './cache.service';
 import { env } from '../config/env';
 import { findLeagueByCode } from '../config/leagues';
 import { logger } from '../utils/logger';
+import { computeFormScore } from '../utils/form-score';
+import { applyAiSupervisor } from './ai-supervisor.service';
+import { persistPrediction } from './prediction-storage.service';
+
+export { computeFormScore };
 
 /** Media gol per squadra a partita, usata come baseline campionato (valore tipico nei top campionati europei). */
 const LEAGUE_AVG_GOALS_PER_TEAM = 1.35;
@@ -76,9 +81,6 @@ const HOME_ADVANTAGE_FACTOR = 1.15;
 const BOOKMAKER_MARGIN = 1.07;
 /** Numero massimo di gol per squadra considerato nella distribuzione di Poisson. */
 const MAX_GOALS = 6;
-/** Pesi per le ultime 5 partite, dal più recente (indice 0) al meno recente. */
-const FORM_WEIGHTS = [5, 4, 3, 2, 1];
-const RESULT_POINTS: Record<'W' | 'D' | 'L', number> = { W: 3, D: 1, L: 0 };
 /**
  * Peso BASE dato alle quote di mercato reali nel blend con il modello
  * statistico (usato quando il mercato è vicino all'equilibrio, es. 33/33/33).
@@ -109,22 +111,6 @@ function factorial(n: number): number {
 /** Probabilità di Poisson P(X = k) con media lambda. */
 function poissonProbability(lambda: number, k: number): number {
   return (Math.pow(lambda, k) * Math.exp(-lambda)) / factorial(k);
-}
-
-/**
- * Calcola un punteggio di forma normalizzato in [0, 1] a partire dagli ultimi
- * risultati, dando più peso alle partite più recenti.
- */
-export function computeFormScore(lastResults: Array<'W' | 'D' | 'L'>): number {
-  if (lastResults.length === 0) return 0.5; // nessun dato: forma neutra
-  let weightedSum = 0;
-  let weightTotal = 0;
-  lastResults.forEach((result, index) => {
-    const weight = FORM_WEIGHTS[index] ?? 1;
-    weightedSum += RESULT_POINTS[result] * weight;
-    weightTotal += weight * 3; // 3 = punteggio massimo (vittoria)
-  });
-  return weightTotal === 0 ? 0.5 : weightedSum / weightTotal;
 }
 
 /**
@@ -639,7 +625,7 @@ export async function getMatchPrediction(match: Match): Promise<Prediction> {
     const homeStanding = standings.find((s) => s.teamId === match.homeTeam.id);
     const awayStanding = standings.find((s) => s.teamId === match.awayTeam.id);
 
-    return computePrediction({
+    const prediction = computePrediction({
       match,
       homeForm,
       awayForm,
@@ -650,5 +636,18 @@ export async function getMatchPrediction(match: Match): Promise<Prediction> {
       marketOdds,
       includeDebug: !env.isProduction,
     });
+    const finalPrediction = await applyAiSupervisor(
+      prediction,
+      match.leagueCode,
+      !env.isProduction
+    );
+
+    try {
+      await persistPrediction(match, finalPrediction);
+    } catch (error) {
+      logger.warn(`Impossibile persistere il pronostico per ${match.id}`, error);
+    }
+
+    return finalPrediction;
   });
 }

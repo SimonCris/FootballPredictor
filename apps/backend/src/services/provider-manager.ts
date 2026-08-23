@@ -3,10 +3,6 @@
  * meccanismo di fallback. Prova il provider primario (football-data.org);
  * se fallisce (errore di rete, rate limit, chiave mancante, timeout dopo i
  * retry) passa automaticamente al provider di fallback (TheSportsDB).
- *
- * Per aggiungere un nuovo provider: implementare l'interfaccia MatchProvider
- * (src/types/domain.ts) e aggiungerlo all'array `providers` nell'ordine di
- * priorità desiderato.
  */
 import { League, Match, MatchProvider, Standing, TeamForm } from '../types/domain';
 import { FootballDataProvider } from '../providers/football-data.provider';
@@ -20,7 +16,7 @@ export class ProviderManager {
     this.providers = providers;
   }
 
-  /** Esegue `operation` su ciascun provider in ordine finché uno non ha successo. */
+  /** Esegue `operation` su ciascun provider in ordine finch� uno non ha successo. */
   private async withFallback<T>(
     operation: (provider: MatchProvider) => Promise<T>,
     operationName: string
@@ -64,6 +60,26 @@ export class ProviderManager {
 
   async getStandings(league: League): Promise<Standing[]> {
     return this.withFallback((p) => p.getStandings(league), 'getStandings');
+  }
+
+  async getFinishedMatchResult(
+    matchExternalId: string,
+    leagueCode: string
+  ): Promise<{ homeGoals: number; awayGoals: number } | null> {
+    for (const provider of this.providers) {
+      try {
+        const result = await provider.getFinishedMatchResult(matchExternalId, leagueCode);
+        if (result) {
+          return result;
+        }
+      } catch (err) {
+        logger.warn(
+          `Provider "${provider.name}" fallito per operazione "getFinishedMatchResult", provo il successivo`,
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+    return null;
   }
 }
 

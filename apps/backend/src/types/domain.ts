@@ -238,6 +238,25 @@ export interface Prediction {
     /** Motivi del fallback (es. "Forma squadra di casa non disponibile"). */
     reasons: string[];
   };
+  /**
+   * Presente solo se AI_SUPERVISOR_ENABLED=true e in modalità debug: mostra
+   * come l'AI Supervisor ha valutato tutti i candidati e se è stato usato
+   * il fallback deterministico (modello non disponibile).
+   */
+  aiSupervisor?: {
+    enabled: boolean;
+    usedFallback: boolean;
+    modelVersion?: string;
+    scoreAI?: number;
+    scoreFallback: number;
+    alternatives: Array<{
+      marketKey: string;
+      outcomeLabel: string;
+      scoreAI: number;
+      scoreFallback: number;
+      usedFallback: boolean;
+    }>;
+  };
 }
 
 /**
@@ -370,4 +389,9 @@ export interface MatchProvider {
   ): Promise<{ totalMatches: number; homeWins: number; draws: number; awayWins: number }>;
   /** Recupera la classifica corrente del campionato. */
   getStandings(league: League): Promise<Standing[]>;
+  /** Recupera il risultato finale di un match gia' noto, se disponibile. */
+  getFinishedMatchResult(
+    matchExternalId: string,
+    leagueCode: string
+  ): Promise<{ homeGoals: number; awayGoals: number } | null>;
 }

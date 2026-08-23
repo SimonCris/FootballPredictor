@@ -38,6 +38,18 @@ interface FdMatch {
   awayTeam: FdTeam;
 }
 
+
+interface FdMatchResultResponse {
+  id: number;
+  status: string;
+  score: {
+    fullTime: {
+      home: number | null;
+      away: number | null;
+    };
+  };
+}
+
 /**
  * Determina il numero della prossima giornata (matchday) a partire da un
  * elenco di partite SCHEDULED, usando il matchday della partita
@@ -242,6 +254,32 @@ export class FootballDataProvider implements MatchProvider {
       logger.warn('Impossibile calcolare H2H da football-data.org, uso valori neutri', err);
       return { totalMatches: 0, homeWins: 0, draws: 0, awayWins: 0 };
     }
+  }
+
+
+  async getFinishedMatchResult(
+    matchExternalId: string,
+    _leagueCode: string
+  ): Promise<{ homeGoals: number; awayGoals: number } | null> {
+    this.assertConfigured();
+    const nativeId = matchExternalId.split(':').pop();
+
+    return withRetry(
+      () =>
+        requestQueue.run(async () => {
+          const { data } = await this.client.get<FdMatchResultResponse>(`/matches/${nativeId}`);
+          if (data.status !== 'FINISHED') return null;
+
+          const homeGoals = data.score.fullTime.home;
+          const awayGoals = data.score.fullTime.away;
+          if (typeof homeGoals !== 'number' || typeof awayGoals !== 'number') {
+            return null;
+          }
+
+          return { homeGoals, awayGoals };
+        }),
+      { maxRetries: env.httpMaxRetries }
+    );
   }
 
   /**

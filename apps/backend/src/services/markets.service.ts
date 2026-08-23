@@ -37,6 +37,7 @@
  * combo 1X2+gol).
  */
 import { MatchOutcome, PredictionMarkets, BestPick, MarketPick } from '../types/domain';
+import { MarketCandidate } from '../types/ai';
 import { roundTo } from '../utils/normalize';
 
 /** Margine bookmaker tipico, usato per calcolare quote "eque" stimate per i mercati senza quota reale. */
@@ -177,7 +178,7 @@ const ODDS_ATTRACTIVENESS_EXPONENT = 2;
  * più severamente le quote molto basse rispetto a una semplice interpolazione
  * lineare, così da scoraggiare esiti scontati come "la squadra di casa segna".
  */
-function oddsAttractiveness(odds: number): number {
+export function oddsAttractiveness(odds: number): number {
   if (odds <= 1) return 0;
   if (odds >= MIN_ATTRACTIVE_ODDS) return 1;
   const progress = (odds - 1) / (MIN_ATTRACTIVE_ODDS - 1);
@@ -476,23 +477,13 @@ function computeHalfTimeFullTime(
  * banali e scontati che pur sicurissimi non offrono alcun ritorno reale
  * (es. "squadra segna" a quota 1.01).
  */
-function pickBestOverall(
+export function buildMarketCandidates(
   markets: PredictionMarkets,
   mainEstimatedOdds: number,
   mainConfidence: number,
   insufficientData: boolean
-): BestPick {
-  interface Candidate {
-    marketKey: string;
-    marketLabel: string;
-    outcomeLabel: string;
-    probability: number;
-    confidence: number;
-    /** Quota stimata (o reale, per l'1X2) associata a questo pronostico. */
-    odds: number;
-  }
-
-  const candidates: Candidate[] = [];
+): MarketCandidate[] {
+  const candidates: MarketCandidate[] = [];
 
   candidates.push({
     marketKey: 'matchResult1x2',
@@ -500,7 +491,8 @@ function pickBestOverall(
     outcomeLabel: markets.matchResult1x2.pick.label,
     probability: markets.matchResult1x2.pick.probability,
     confidence: mainConfidence,
-    odds: mainEstimatedOdds,
+    estimatedOdds: mainEstimatedOdds,
+    isCombo: false,
   });
 
   candidates.push({
@@ -517,7 +509,8 @@ function pickBestOverall(
     // probabilità), stessa logica già usata per i mercati binari (Gol/No
     // Gol, Squadra segna), per un confronto coerente tra tutti i mercati.
     confidence: spreadConfidence([markets.doubleChance.pick.probability, 100 - markets.doubleChance.pick.probability]),
-    odds: fairOdds(markets.doubleChance.pick.probability),
+    estimatedOdds: fairOdds(markets.doubleChance.pick.probability),
+    isCombo: false,
   });
 
   // Esito primo/secondo tempo: quando la forma recente non è disponibile
@@ -535,7 +528,8 @@ function pickBestOverall(
     confidence:
       spreadConfidence(Object.values(markets.halfTimeResult.probabilities).sort((a, b) => b - a)) *
       halfConfidenceFactor,
-    odds: fairOdds(markets.halfTimeResult.pick.probability),
+    estimatedOdds: fairOdds(markets.halfTimeResult.pick.probability),
+    isCombo: false,
   });
 
   candidates.push({
@@ -546,7 +540,8 @@ function pickBestOverall(
     confidence:
       spreadConfidence(Object.values(markets.secondHalfResult.probabilities).sort((a, b) => b - a)) *
       halfConfidenceFactor,
-    odds: fairOdds(markets.secondHalfResult.pick.probability),
+    estimatedOdds: fairOdds(markets.secondHalfResult.pick.probability),
+    isCombo: false,
   });
 
   const htftSorted = markets.halfTimeFullTime.entries.map((e) => e.probability);
@@ -556,7 +551,8 @@ function pickBestOverall(
     outcomeLabel: markets.halfTimeFullTime.pick.label,
     probability: markets.halfTimeFullTime.pick.probability,
     confidence: spreadConfidence(htftSorted),
-    odds: fairOdds(markets.halfTimeFullTime.pick.probability),
+    estimatedOdds: fairOdds(markets.halfTimeFullTime.pick.probability),
+    isCombo: false,
   });
 
   const bestOuLine = markets.overUnder.lines
@@ -568,7 +564,8 @@ function pickBestOverall(
     outcomeLabel: markets.overUnder.pick.label,
     probability: markets.overUnder.pick.probability,
     confidence: spreadConfidence(bestOuLine),
-    odds: fairOdds(markets.overUnder.pick.probability),
+    estimatedOdds: fairOdds(markets.overUnder.pick.probability),
+    isCombo: false,
   });
 
   candidates.push({
@@ -577,7 +574,8 @@ function pickBestOverall(
     outcomeLabel: markets.bothTeamsToScore.pick.label,
     probability: markets.bothTeamsToScore.pick.probability,
     confidence: spreadConfidence([markets.bothTeamsToScore.yes, markets.bothTeamsToScore.no].sort((a, b) => b - a)),
-    odds: fairOdds(markets.bothTeamsToScore.pick.probability),
+    estimatedOdds: fairOdds(markets.bothTeamsToScore.pick.probability),
+    isCombo: false,
   });
 
   const multigoalSorted = markets.multigoal.ranges.map((r) => r.probability).sort((a, b) => b - a);
@@ -587,7 +585,8 @@ function pickBestOverall(
     outcomeLabel: `Multigol ${markets.multigoal.pick.label}`,
     probability: markets.multigoal.pick.probability,
     confidence: spreadConfidence(multigoalSorted),
-    odds: fairOdds(markets.multigoal.pick.probability),
+    estimatedOdds: fairOdds(markets.multigoal.pick.probability),
+    isCombo: false,
   });
 
   candidates.push({
@@ -596,7 +595,8 @@ function pickBestOverall(
     outcomeLabel: markets.teamToScore.home.label,
     probability: markets.teamToScore.home.probability,
     confidence: spreadConfidence([markets.teamToScore.home.probability, 100 - markets.teamToScore.home.probability]),
-    odds: fairOdds(markets.teamToScore.home.probability),
+    estimatedOdds: fairOdds(markets.teamToScore.home.probability),
+    isCombo: false,
   });
   candidates.push({
     marketKey: 'teamToScore.away',
@@ -604,7 +604,8 @@ function pickBestOverall(
     outcomeLabel: markets.teamToScore.away.label,
     probability: markets.teamToScore.away.probability,
     confidence: spreadConfidence([markets.teamToScore.away.probability, 100 - markets.teamToScore.away.probability]),
-    odds: fairOdds(markets.teamToScore.away.probability),
+    estimatedOdds: fairOdds(markets.teamToScore.away.probability),
+    isCombo: false,
   });
 
   const exactGoalsSorted = markets.exactTotalGoals.entries.map((e) => e.probability).sort((a, b) => b - a);
@@ -614,7 +615,8 @@ function pickBestOverall(
     outcomeLabel: `${markets.exactTotalGoals.pick.label} gol totali`,
     probability: markets.exactTotalGoals.pick.probability,
     confidence: spreadConfidence(exactGoalsSorted),
-    odds: fairOdds(markets.exactTotalGoals.pick.probability),
+    estimatedOdds: fairOdds(markets.exactTotalGoals.pick.probability),
+    isCombo: false,
   });
 
   const comboEntries = Object.values(markets.combos);
@@ -629,9 +631,42 @@ function pickBestOverall(
       // verificarsi congiunto di due eventi correlati): usiamo la
       // probabilità stessa maggiorata di un piccolo margine, capped a 100.
       confidence: Math.min(100, combo.probability * 1.2),
-      odds: fairOdds(combo.probability),
+      estimatedOdds: fairOdds(combo.probability),
+      isCombo: true,
     });
   });
+
+  return candidates;
+}
+
+/** Score complessivo deterministico usato dal motore storico per scegliere il best pick. */
+export function scoreCandidateDeterministic(candidate: MarketCandidate): number {
+  return (
+    (candidate.probability / 100) *
+    (candidate.confidence / 100) *
+    oddsAttractiveness(candidate.estimatedOdds)
+  );
+}
+
+/**
+ * Sceglie, tra tutte le candidate di tutti i mercati calcolati, il
+ * pronostico complessivamente più probabile, sicuro e "spendibile" (quota
+ * dignitosa): per ogni mercato si calcola uno "score" = probabilità
+ * assoluta × confidenza (spread rispetto alla seconda opzione più probabile
+ * dello stesso mercato, in [0,1]) × appetibilità della quota (0 per quote
+ * vicine a 1.00, 1 per quote >= MIN_ATTRACTIVE_ODDS), così da non premiare
+ * né mercati con probabilità bassa solo perché nettamente la più alta tra
+ * opzioni comunque improbabili (es. 9 vie di Parziale/Finale), né esiti
+ * banali e scontati che pur sicurissimi non offrono alcun ritorno reale
+ * (es. "squadra segna" a quota 1.01).
+ */
+function pickBestOverall(
+  markets: PredictionMarkets,
+  mainEstimatedOdds: number,
+  mainConfidence: number,
+  insufficientData: boolean
+): BestPick {
+  const candidates = buildMarketCandidates(markets, mainEstimatedOdds, mainConfidence, insufficientData);
 
   // Score complessivo = probabilità × confidenza × appetibilità della quota
   // (vedi oddsAttractiveness): premia pronostici realistici con un ritorno
@@ -640,7 +675,7 @@ function pickBestOverall(
   // alternative comunque incerte.
   const scored = candidates.map((c) => ({
     ...c,
-    score: (c.probability / 100) * (c.confidence / 100) * oddsAttractiveness(c.odds),
+    score: scoreCandidateDeterministic(c),
   }));
   const best = [...scored].sort((a, b) => b.score - a.score)[0];
 
@@ -650,6 +685,6 @@ function pickBestOverall(
     outcomeLabel: best.outcomeLabel,
     probability: best.probability,
     confidence: best.confidence,
-    estimatedOdds: best.odds,
+    estimatedOdds: best.estimatedOdds,
   };
 }

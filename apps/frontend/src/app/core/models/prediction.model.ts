@@ -135,6 +135,23 @@ export interface BestPick {
 }
 
 
+export interface AiSupervisorAlternative {
+  marketKey: string;
+  outcomeLabel: string;
+  scoreAI: number;
+  scoreFallback: number;
+  usedFallback: boolean;
+}
+
+export interface AiSupervisorDebugInfo {
+  enabled: boolean;
+  usedFallback: boolean;
+  modelVersion?: string;
+  scoreAI?: number;
+  scoreFallback: number;
+  alternatives: AiSupervisorAlternative[];
+}
+
 export interface Prediction {
   matchId: string;
   probabilities: {
@@ -188,6 +205,13 @@ export interface Prediction {
     insufficientData: boolean;
     reasons: string[];
   };
+  /**
+   * Presente solo se AI_SUPERVISOR_ENABLED=true lato backend e in modalità
+   * debug (NODE_ENV !== 'production'): mostra se il bestPick sopra è stato
+   * effettivamente scelto dal modello AI (usedFallback=false) o dallo score
+   * deterministico storico (usedFallback=true, es. modello non disponibile).
+   */
+  aiSupervisor?: AiSupervisorDebugInfo;
 }
 
 export interface MatchPredictionResponse {

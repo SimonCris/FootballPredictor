@@ -21,6 +21,13 @@ function getEnvInt(name: string, fallback: number): number {
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
+function getEnvFloat(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = parseFloat(raw);
+  return Number.isNaN(parsed) ? fallback : parsed;
+}
+
 export const env = {
   port: getEnvInt('PORT', 3000),
   nodeEnv: getEnv('NODE_ENV', 'development'),
@@ -49,6 +56,13 @@ export const env = {
   cacheTtlPredictions: getEnvInt('CACHE_TTL_PREDICTIONS', 900),
   cacheTtlStandings: getEnvInt('CACHE_TTL_STANDINGS', 3600),
   cacheTtlOdds: getEnvInt('CACHE_TTL_ODDS', 1800),
+  // Forma recente/H2H cambiano solo dopo che una squadra gioca una nuova
+  // partita (raramente più di una volta ogni pochi giorni): un TTL lungo
+  // riduce drasticamente le chiamate a football-data.org (limite free 10
+  // richieste/minuto) quando più partite/pronostici condividono le stesse
+  // squadre nello stesso turno di campionato.
+  cacheTtlTeamForm: getEnvInt('CACHE_TTL_TEAM_FORM', 3600),
+  cacheTtlHeadToHead: getEnvInt('CACHE_TTL_HEAD_TO_HEAD', 21600),
 
   // CHANGE_ME: chiave gratuita (free tier 500 richieste/mese, solo email, senza
   // carta di credito) ottenuta registrandosi su https://the-odds-api.com/
@@ -69,6 +83,15 @@ export const env = {
   aiSupervisorEnabled: getEnv('AI_SUPERVISOR_ENABLED', 'false') === 'true',
   // Percorso del modello ONNX, relativo alla root del pacchetto backend.
   aiSupervisorModelPath: getEnv('AI_SUPERVISOR_MODEL_PATH', 'models/bestpick-model.onnx'),
+
+  // CHANGE_ME (opzionale): quota minima "invalicabile" sotto la quale un
+  // pronostico non viene MAI proposto come bestPick, anche se
+  // probabilità/confidenza sono altissime (es. "Over 0.5" al 95% ma quota
+  // 1.01 non offre alcun ritorno reale a chi scommette). Si applica sia al
+  // motore deterministico sia alla selezione finale dell'AI Supervisor, così
+  // che nessuno dei due possa mai scegliere un pronostico troppo banale.
+  // Default 1.15 (compromesso tra sicurezza e ritorno minimo accettabile).
+  minBestPickOdds: getEnvFloat('MIN_BEST_PICK_ODDS', 1.15),
 
   // Database SQLite locale usato per persistere match e pronostici generati.
   // Il path e' relativo alla root del pacchetto backend (apps/backend).

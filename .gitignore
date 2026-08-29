@@ -27,6 +27,10 @@ Thumbs.db
 
 # Test coverage
 coverage/
-#apps/backend/predictor.db
-#apps/backend/*.sqlite
-#apps/backend/*.sqlite-journal
+apps/backend/predictor.db
+apps/backend/*.sqlite
+apps/backend/*.sqlite-journal
+
+# Python (ai_training)
+ai_training/__pycache__/
+ai_training/training_data*.csv

@@ -3,7 +3,7 @@
  * verifica che ogni mercato calcolato sia statisticamente coerente
  * (probabilità che sommano al 100%, best pick coerente, ecc.).
  */
-import { computeAllMarkets } from '../src/services/markets.service';
+import { computeAllMarkets, isEligibleForBestPick, MIN_BEST_PICK_ODDS } from '../src/services/markets.service';
 
 function buildInput(overrides: Partial<Parameters<typeof computeAllMarkets>[0]> = {}) {
   return {
@@ -79,5 +79,23 @@ describe('computeAllMarkets', () => {
       buildInput({ expectedGoalsHome: 3.0, expectedGoalsAway: 0.2 })
     );
     expect(markets.teamToScore.home.probability).toBeGreaterThan(90);
+  });
+
+  it('non sceglie mai come bestPick un mercato banale sotto la quota minima invalicabile', () => {
+    // Partita fortemente sbilanciata: "squadra segna (casa)" e altri mercati
+    // banali avrebbero probabilità altissima e quota vicinissima a 1.00, ma
+    // il filtro MIN_BEST_PICK_ODDS deve comunque impedire che vengano scelti
+    // come bestPick.
+    const { bestPick } = computeAllMarkets(
+      buildInput({ expectedGoalsHome: 3.5, expectedGoalsAway: 0.15 })
+    );
+    expect(bestPick.estimatedOdds).toBeGreaterThanOrEqual(MIN_BEST_PICK_ODDS);
+  });
+
+  it('isEligibleForBestPick rispetta la soglia MIN_BEST_PICK_ODDS', () => {
+    expect(isEligibleForBestPick(MIN_BEST_PICK_ODDS)).toBe(true);
+    expect(isEligibleForBestPick(MIN_BEST_PICK_ODDS + 0.5)).toBe(true);
+    expect(isEligibleForBestPick(MIN_BEST_PICK_ODDS - 0.01)).toBe(false);
+    expect(isEligibleForBestPick(1.01)).toBe(false);
   });
 });

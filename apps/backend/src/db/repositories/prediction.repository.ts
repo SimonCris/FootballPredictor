@@ -4,7 +4,7 @@
  * valore neutro, cosi' la persistenza non puo' rompere le request HTTP.
  */
 import { DataSource } from 'typeorm';
-import { BestPick, PredictionMarkets } from '../../types/domain';
+import { BestPick, Prediction, PredictionMarkets } from '../../types/domain';
 import { logger } from '../../utils/logger';
 import { AppDataSource, ensureOperationalDataSource } from '../data-source';
 import { PredictionEntity } from '../entities/prediction.entity';
@@ -15,6 +15,8 @@ interface PredictionSnapshotInput {
   bestPick: BestPick;
   bestPickFromAi: boolean;
   aiModelVersion?: string;
+  /** Vedi commento su `PredictionEntity.fullPredictionSnapshot`: usato per il training reale futuro. */
+  fullPrediction?: Prediction;
 }
 
 export async function savePredictionSnapshot(
@@ -34,6 +36,7 @@ export async function savePredictionSnapshot(
       bestPickEstimatedOdds: input.bestPick.estimatedOdds,
       bestPickFromAi: input.bestPickFromAi,
       aiModelVersion: input.aiModelVersion,
+      fullPredictionSnapshot: input.fullPrediction,
     });
     const saved = await repository.save(entity);
     return saved.id;

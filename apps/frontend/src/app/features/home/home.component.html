@@ -90,9 +90,9 @@
               predictionsByMatchId[match.id] !== 'error' &&
               predictionsByMatchId[match.id]
             "
-            [matTooltip]="outcomeTooltip($any(predictionsByMatchId[match.id]).suggestedOutcome)"
+            [matTooltip]="bestPickTooltip($any(predictionsByMatchId[match.id]))"
           >
-            {{ outcomeLabel($any(predictionsByMatchId[match.id]).suggestedOutcome) }}
+            {{ $any(predictionsByMatchId[match.id]).bestPick.outcomeLabel }}
           </span>
           <mat-icon
             *ngIf="
@@ -120,7 +120,7 @@
               predictionsByMatchId[match.id]
             "
           >
-            {{ $any(predictionsByMatchId[match.id]).estimatedOdds }}
+            {{ $any(predictionsByMatchId[match.id]).bestPick.estimatedOdds }}
           </span>
         </td>
       </ng-container>

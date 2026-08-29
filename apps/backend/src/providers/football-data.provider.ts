@@ -100,6 +100,20 @@ export class FootballDataProvider implements MatchProvider {
     });
   }
 
+  /**
+   * Verifica che l'id composito ("provider:idNativo") appartenga davvero a
+   * football-data.org. Gli id sono generati con `buildCompositeId` e NON sono
+   * intercambiabili tra provider diversi (numerazioni indipendenti): usare
+   * l'id nativo di un altro provider produrrebbe dati di una squadra a caso.
+   */
+  private assertOwnsId(compositeId: string): void {
+    if (!compositeId.startsWith(`${PROVIDER_NAME}:`)) {
+      throw new Error(
+        `Id "${compositeId}" non appartiene al provider ${PROVIDER_NAME}: impossibile recuperare i dati`
+      );
+    }
+  }
+
   private assertConfigured(): void {
     // Se la chiave è vuota o è ancora il placeholder di .env.example, evitiamo
     // del tutto la chiamata HTTP (che fallirebbe comunque con 400/401) e
@@ -176,9 +190,15 @@ export class FootballDataProvider implements MatchProvider {
     };
   }
 
-  async getTeamForm(teamId: string, _leagueCode: string): Promise<TeamForm> {
+  async getTeamForm(teamId: string, _leagueCode: string, _teamName?: string): Promise<TeamForm> {
     this.assertConfigured();
     // Il teamId interno è nel formato "football-data:123" -> estraiamo l'id nativo.
+    // Se l'id appartiene a un altro provider (es. arriva da TheSportsDB come
+    // fallback per getNextMatchday) non ha senso interrogare football-data con
+    // quel numero: appartiene a un namespace diverso e produrrebbe dati di
+    // un'altra squadra. Falliamo subito così ProviderManager passa al
+    // provider successivo invece di restituire silenziosamente dati errati.
+    this.assertOwnsId(teamId);
     const nativeId = teamId.split(':').pop();
 
     return withRetry(
@@ -218,9 +238,13 @@ export class FootballDataProvider implements MatchProvider {
 
   async getHeadToHead(
     homeTeamId: string,
-    awayTeamId: string
+    awayTeamId: string,
+    _homeTeamName?: string,
+    _awayTeamName?: string
   ): Promise<{ totalMatches: number; homeWins: number; draws: number; awayWins: number }> {
     this.assertConfigured();
+    this.assertOwnsId(homeTeamId);
+    this.assertOwnsId(awayTeamId);
     // football-data.org non espone un endpoint diretto H2H nel piano free per matchId
     // sconosciuto a priori; qui usiamo l'endpoint /matches con filtro team come fallback
     // semplificato. In assenza di dati sufficienti si restituisce un H2H neutro.
@@ -262,6 +286,7 @@ export class FootballDataProvider implements MatchProvider {
     _leagueCode: string
   ): Promise<{ homeGoals: number; awayGoals: number } | null> {
     this.assertConfigured();
+    this.assertOwnsId(matchExternalId);
     const nativeId = matchExternalId.split(':').pop();
 
     return withRetry(

@@ -99,6 +99,14 @@ const MARKET_BLEND_WEIGHT_MAX = 0.85;
 const BOOKMAKER_COUNT_FOR_FULL_TRUST = 15;
 /** Numero tipico di squadre in un campionato europeo, usato per normalizzare il fattore classifica. */
 const TYPICAL_LEAGUE_SIZE = 20;
+/**
+ * Floor minimo per attacco/difesa normalizzati sulla media di lega. Anche la
+ * miglior difesa o il peggior attacco reali non azzerano mai la probabilità
+ * di segnare/subire gol: un valore troppo vicino a 0 produce gol attesi
+ * irrealisticamente nulli (vedi bug corretto in computePrediction più sotto,
+ * dove un "0 gol subiti" reale veniva confuso con "nessun dato disponibile").
+ */
+const MIN_TEAM_STRENGTH = 0.35;
 /** Linea Over/Under standard usata dal motore (il mercato "totals" più vicino a questo valore viene usato per il blend). */
 const OU_LINE = 2.5;
 
@@ -330,18 +338,31 @@ export function computePrediction({
   includeDebug,
 }: PredictionInput): Prediction {
   // Step 1: forza attacco/difesa normalizzata sulla media gol di lega.
-  // NB: quando goalsScoredAvg/goalsConcededAvg sono 0 (nessuna partita
-  // recente disponibile dal provider, es. rate-limit o squadra senza
-  // storico), il fallback "|| 1" azzera l'informazione e riporta la
-  // squadra a una forza neutra (uguale alla media di lega). Questo è
-  // rilevato più sotto e segnalato tramite `dataQuality.insufficientData`
-  // invece di essere nascosto, perché produce mercati derivati (PT/ST,
-  // Parziale/Finale) identici tra partite diverse quando scatta per più
-  // incontri.
-  const homeAttackStrength = homeForm.goalsScoredAvg / LEAGUE_AVG_GOALS_PER_TEAM || 1;
-  const homeDefenseStrength = homeForm.goalsConcededAvg / LEAGUE_AVG_GOALS_PER_TEAM || 1;
-  const awayAttackStrength = awayForm.goalsScoredAvg / LEAGUE_AVG_GOALS_PER_TEAM || 1;
-  const awayDefenseStrength = awayForm.goalsConcededAvg / LEAGUE_AVG_GOALS_PER_TEAM || 1;
+  // NB: usiamo `lastResults.length === 0` (nessuna partita recente
+  // disponibile, es. rate-limit del provider o squadra senza storico) per
+  // decidere se applicare il fallback neutro (forza di lega = 1), NON il
+  // fatto che la media calcolata sia 0. Un vecchio bug usava `|| 1` sul
+  // risultato della divisione: siccome "0 gol subiti/fatti" è un valore
+  // JavaScript "falsy", una squadra con un'ottima difesa (0 gol subiti nelle
+  // ultime partite) veniva scambiata per "nessun dato" e riportata a una
+  // forza neutra, invece di essere premiata per la sua difesa reale.
+  // Un floor minimo (MIN_TEAM_STRENGTH) evita comunque gol attesi
+  // irrealisticamente nulli quando il dato reale è un vero 0.
+  const homeHasForm = homeForm.lastResults.length > 0;
+  const awayHasForm = awayForm.lastResults.length > 0;
+
+  const homeAttackStrength = homeHasForm
+    ? Math.max(homeForm.goalsScoredAvg / LEAGUE_AVG_GOALS_PER_TEAM, MIN_TEAM_STRENGTH)
+    : 1;
+  const homeDefenseStrength = homeHasForm
+    ? Math.max(homeForm.goalsConcededAvg / LEAGUE_AVG_GOALS_PER_TEAM, MIN_TEAM_STRENGTH)
+    : 1;
+  const awayAttackStrength = awayHasForm
+    ? Math.max(awayForm.goalsScoredAvg / LEAGUE_AVG_GOALS_PER_TEAM, MIN_TEAM_STRENGTH)
+    : 1;
+  const awayDefenseStrength = awayHasForm
+    ? Math.max(awayForm.goalsConcededAvg / LEAGUE_AVG_GOALS_PER_TEAM, MIN_TEAM_STRENGTH)
+    : 1;
 
   // Rilevamento "dati insufficienti": nessun risultato recente e/o media gol
   // nulla per una delle due squadre (il che fa scattare il fallback neutro
@@ -605,10 +626,49 @@ export async function getMatchPrediction(match: Match): Promise<Prediction> {
   return getOrSetCache(cacheKey, env.cacheTtlPredictions, async () => {
     const league = findLeagueByCode(match.leagueCode);
 
+    const NEUTRAL_FORM = (teamId: string): TeamForm => ({
+      teamId,
+      lastResults: [],
+      goalsScoredAvg: 0,
+      goalsConcededAvg: 0,
+    });
+    const NEUTRAL_H2H = { totalMatches: 0, homeWins: 0, draws: 0, awayWins: 0 };
+
     const [homeForm, awayForm, headToHead, standings, marketOdds] = await Promise.all([
-      providerManager.getTeamForm(match.homeTeam.id, match.leagueCode),
-      providerManager.getTeamForm(match.awayTeam.id, match.leagueCode),
-      providerManager.getHeadToHead(match.homeTeam.id, match.awayTeam.id),
+      // Cache per singola squadra (non per partita): più partite dello stesso
+      // turno spesso condividono una squadra, e la forma recente/H2H cambiano
+      // solo quando la squadra gioca una nuova partita. Questo evita di
+      // rifare la stessa chiamata a football-data.org (limite free 10
+      // richieste/minuto) per ogni partita in cui compare la squadra.
+      getOrSetCache(`team-form:${match.homeTeam.id}`, env.cacheTtlTeamForm, () =>
+        providerManager.getTeamForm(match.homeTeam.id, match.leagueCode, match.homeTeam.name)
+      ).catch((err) => {
+        logger.warn(`Impossibile recuperare la forma recente di ${match.homeTeam.name}`, err);
+        return NEUTRAL_FORM(match.homeTeam.id);
+      }),
+      getOrSetCache(`team-form:${match.awayTeam.id}`, env.cacheTtlTeamForm, () =>
+        providerManager.getTeamForm(match.awayTeam.id, match.leagueCode, match.awayTeam.name)
+      ).catch((err) => {
+        logger.warn(`Impossibile recuperare la forma recente di ${match.awayTeam.name}`, err);
+        return NEUTRAL_FORM(match.awayTeam.id);
+      }),
+      getOrSetCache(
+        `h2h:${match.homeTeam.id}:${match.awayTeam.id}`,
+        env.cacheTtlHeadToHead,
+        () =>
+          providerManager.getHeadToHead(
+            match.homeTeam.id,
+            match.awayTeam.id,
+            match.homeTeam.name,
+            match.awayTeam.name
+          )
+      ).catch((err) => {
+        logger.warn(
+          `Impossibile recuperare gli scontri diretti tra ${match.homeTeam.name} e ${match.awayTeam.name}`,
+          err
+        );
+        return NEUTRAL_H2H;
+      }),
       league
         ? getOrSetCache(`standings:${league.code}`, env.cacheTtlStandings, () =>
             providerManager.getStandings(league)

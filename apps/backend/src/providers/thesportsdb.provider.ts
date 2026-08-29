@@ -10,7 +10,7 @@
 import axios, { AxiosInstance } from 'axios';
 import { env } from '../config/env';
 import { League, Match, MatchProvider, Standing, TeamForm } from '../types/domain';
-import { buildCompositeId, average, toIsoUtc, getCurrentFootballSeason } from '../utils/normalize';
+import { buildCompositeId, average, toIsoUtc, getCurrentFootballSeason, normalizeTeamName, teamNamesMatch } from '../utils/normalize';
 import { withRetry } from '../utils/http-retry';
 import { logger } from '../utils/logger';
 import { RequestQueue } from '../utils/request-queue';
@@ -25,6 +25,13 @@ const PROVIDER_NAME = 'thesportsdb';
 // campionati/partite vengono richiesti in rapida successione (es. pagina
 // Top Pronostici che interroga i top 5 campionati e tutte le loro partite).
 const requestQueue = new RequestQueue(1, 1200);
+
+// Cache in-memoria (processo) delle risoluzioni nome→id nativo TheSportsDB,
+// usata quando questo provider viene chiamato come fallback con un teamId
+// appartenente a un altro provider (es. "football-data:66"): in quel caso
+// l'unico modo per recuperare lo STESSO team su TheSportsDB è cercarlo per
+// nome con searchteams.php. Evitiamo di ripetere la ricerca ad ogni chiamata.
+const resolvedIdByName = new Map<string, string | null>();
 
 interface TsdbEvent {
   idEvent: string;
@@ -179,8 +186,56 @@ export class TheSportsDbProvider implements MatchProvider {
     };
   }
 
-  async getTeamForm(teamId: string, _leagueCode: string): Promise<TeamForm> {
-    const nativeId = teamId.split(':').pop();
+  /**
+   * Risolve l'id nativo TheSportsDB di una squadra a partire da un teamId
+   * composito. Se l'id appartiene già a questo provider ("thesportsdb:xxx")
+   * lo estrae direttamente; altrimenti (id di un altro provider, es. usato
+   * come fallback quando football-data.org è in rate limit) cerca la
+   * squadra per nome con searchteams.php e riusa il confronto "fuzzy" già
+   * impiegato per abbinare le quote di mercato tra provider diversi.
+   * Restituisce `undefined` se non è possibile risolvere alcun id nativo.
+   */
+  private async resolveNativeId(teamId: string, teamName?: string): Promise<string | undefined> {
+    if (teamId.startsWith(`${PROVIDER_NAME}:`)) {
+      return teamId.split(':').pop();
+    }
+
+    if (!teamName) return undefined;
+
+    const normalizedTarget = normalizeTeamName(teamName);
+    const cached = resolvedIdByName.get(normalizedTarget);
+    if (cached !== undefined) return cached ?? undefined;
+
+    try {
+      const nativeId = await withRetry(
+        () =>
+          requestQueue.run(async () => {
+            const { data } = await this.client.get('/searchteams.php', {
+              params: { t: teamName },
+            });
+            const teams: Array<{ idTeam: string; strTeam: string }> = data.teams ?? [];
+            const match = teams.find((t) => teamNamesMatch(normalizeTeamName(t.strTeam), normalizedTarget));
+            return match?.idTeam;
+          }),
+        { maxRetries: env.httpMaxRetries }
+      );
+
+      resolvedIdByName.set(normalizedTarget, nativeId ?? null);
+      return nativeId;
+    } catch (err) {
+      logger.warn(`Impossibile risolvere per nome "${teamName}" su TheSportsDB`, err);
+      resolvedIdByName.set(normalizedTarget, null);
+      return undefined;
+    }
+  }
+
+  async getTeamForm(teamId: string, _leagueCode: string, teamName?: string): Promise<TeamForm> {
+    const nativeId = await this.resolveNativeId(teamId, teamName);
+    if (!nativeId) {
+      throw new Error(
+        `Impossibile determinare l'id nativo TheSportsDB per la squadra "${teamName ?? teamId}"`
+      );
+    }
 
     return withRetry(
       () =>
@@ -219,10 +274,18 @@ export class TheSportsDbProvider implements MatchProvider {
 
   async getHeadToHead(
     homeTeamId: string,
-    awayTeamId: string
+    awayTeamId: string,
+    homeTeamName?: string,
+    awayTeamName?: string
   ): Promise<{ totalMatches: number; homeWins: number; draws: number; awayWins: number }> {
-    const nativeHomeId = homeTeamId.split(':').pop();
-    const nativeAwayId = awayTeamId.split(':').pop();
+    const nativeHomeId = await this.resolveNativeId(homeTeamId, homeTeamName);
+    const nativeAwayId = await this.resolveNativeId(awayTeamId, awayTeamName);
+    if (!nativeHomeId || !nativeAwayId) {
+      logger.warn(
+        `Impossibile risolvere gli id nativi TheSportsDB per H2H (${homeTeamName ?? homeTeamId} vs ${awayTeamName ?? awayTeamId}), uso valori neutri`
+      );
+      return { totalMatches: 0, homeWins: 0, draws: 0, awayWins: 0 };
+    }
 
     // L'endpoint eventsh2h.php richiede una chiave premium (Patreon) su TheSportsDB;
     // con la chiave pubblica di test "3" risponde 404. Degradiamo con grazia
@@ -265,6 +328,12 @@ export class TheSportsDbProvider implements MatchProvider {
     matchExternalId: string,
     _leagueCode: string
   ): Promise<{ homeGoals: number; awayGoals: number } | null> {
+    // A differenza delle squadre, un evento di un altro provider non può
+    // essere risolto per nome in modo affidabile: se l'id non è nostro,
+    // non abbiamo dati per rispondere.
+    if (!matchExternalId.startsWith(`${PROVIDER_NAME}:`)) {
+      return null;
+    }
     const nativeId = matchExternalId.split(':').pop();
 
     return withRetry(

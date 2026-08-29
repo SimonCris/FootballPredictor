@@ -13,7 +13,7 @@ import onnx
 from onnx import TensorProto, checker, helper, numpy_helper
 
 
-FEATURE_COUNT = 16
+FEATURE_COUNT = 18
 OUTPUT_PATH = Path("apps") / "backend" / "models" / "bestpick-model.onnx"
 
 
@@ -41,6 +41,8 @@ def main() -> None:
             [0.020],   # marketSkew
             [0.004],   # bookmakersCount
             [-0.060],  # insufficientData
+            [0.025],   # historicalMarketAccuracy
+            [0.025],   # historicalLeagueAccuracy
         ],
         dtype=np.float32,
     )

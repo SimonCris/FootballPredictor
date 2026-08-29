@@ -269,4 +269,18 @@ export class HomeComponent implements OnInit, OnDestroy {
         return '';
     }
   }
+
+  /**
+   * Tooltip per la colonna "Pronostico": indica il mercato scelto (es.
+   * "Multigol", "Esito 1X2") e se il valore mostrato è stato effettivamente
+   * calcolato dall'AI Supervisor o dallo score deterministico storico
+   * (fallback, es. AI disabilitata o modello non disponibile).
+   */
+  bestPickTooltip(prediction: Prediction): string {
+    const marketLabel = prediction.bestPick?.marketLabel ?? '';
+    const isAiDriven = !!prediction.aiSupervisor?.enabled && !prediction.aiSupervisor?.usedFallback;
+    return isAiDriven
+      ? `${marketLabel} — pronostico calcolato dall'AI`
+      : `${marketLabel} — pronostico più probabile e sicuro`;
+  }
 }

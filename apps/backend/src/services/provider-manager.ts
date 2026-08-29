@@ -16,7 +16,7 @@ export class ProviderManager {
     this.providers = providers;
   }
 
-  /** Esegue `operation` su ciascun provider in ordine finché uno non ha successo. */
+  /** Esegue `operation` su ciascun provider in ordine finchï¿½ uno non ha successo. */
   private async withFallback<T>(
     operation: (provider: MatchProvider) => Promise<T>,
     operationName: string
@@ -44,16 +44,21 @@ export class ProviderManager {
     return this.withFallback((p) => p.getNextMatchday(league), 'getNextMatchday');
   }
 
-  async getTeamForm(teamId: string, leagueCode: string): Promise<TeamForm> {
-    return this.withFallback((p) => p.getTeamForm(teamId, leagueCode), 'getTeamForm');
+  async getTeamForm(teamId: string, leagueCode: string, teamName?: string): Promise<TeamForm> {
+    return this.withFallback(
+      (p) => p.getTeamForm(teamId, leagueCode, teamName),
+      'getTeamForm'
+    );
   }
 
   async getHeadToHead(
     homeTeamId: string,
-    awayTeamId: string
+    awayTeamId: string,
+    homeTeamName?: string,
+    awayTeamName?: string
   ): Promise<{ totalMatches: number; homeWins: number; draws: number; awayWins: number }> {
     return this.withFallback(
-      (p) => p.getHeadToHead(homeTeamId, awayTeamId),
+      (p) => p.getHeadToHead(homeTeamId, awayTeamId, homeTeamName, awayTeamName),
       'getHeadToHead'
     );
   }

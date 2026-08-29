@@ -22,6 +22,9 @@ export async function persistPrediction(
         bestPick: prediction.bestPick,
         bestPickFromAi: prediction.aiSupervisor ? !prediction.aiSupervisor.usedFallback : false,
         aiModelVersion: prediction.aiSupervisor?.modelVersion,
+        // Snapshot completo per poter ricostruire in futuro TUTTE le feature
+        // (non solo quelle del bestPick) e generare dataset di training reali.
+        fullPrediction: prediction,
       },
       dataSource
     );

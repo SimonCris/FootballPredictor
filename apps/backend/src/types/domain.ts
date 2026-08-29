@@ -380,12 +380,23 @@ export interface MatchProvider {
   name: string;
   /** Recupera le partite della prossima giornata per un dato campionato. */
   getNextMatchday(league: League): Promise<Match[]>;
-  /** Recupera la forma recente di una squadra. */
-  getTeamForm(teamId: string, leagueCode: string): Promise<TeamForm>;
-  /** Recupera lo storico scontri diretti tra due squadre. */
+  /**
+   * Recupera la forma recente di una squadra. `teamName` è opzionale ed è
+   * usato dai provider di fallback per risolvere per nome una squadra il cui
+   * id appartiene a un altro provider (gli id sono composti come
+   * "provider:idNativo" e NON sono intercambiabili tra provider diversi).
+   */
+  getTeamForm(teamId: string, leagueCode: string, teamName?: string): Promise<TeamForm>;
+  /**
+   * Recupera lo storico scontri diretti tra due squadre. `homeTeamName`/
+   * `awayTeamName` sono opzionali, con lo stesso scopo di `teamName` in
+   * `getTeamForm` (risoluzione per nome cross-provider).
+   */
   getHeadToHead(
     homeTeamId: string,
-    awayTeamId: string
+    awayTeamId: string,
+    homeTeamName?: string,
+    awayTeamName?: string
   ): Promise<{ totalMatches: number; homeWins: number; draws: number; awayWins: number }>;
   /** Recupera la classifica corrente del campionato. */
   getStandings(league: League): Promise<Standing[]>;

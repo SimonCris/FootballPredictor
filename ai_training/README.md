@@ -19,7 +19,7 @@ Per ogni match storico servono:
    - `1` se quel candidato si è poi verificato sul risultato reale;
    - `0` altrimenti.
 
-Le 16 colonne feature devono restare **esattamente** nello stesso ordine definito in:
+Le 18 colonne feature devono restare **esattamente** nello stesso ordine definito in:
 
 - `apps/backend/src/types/ai.ts`
 - `apps/backend/src/ai/feature-builder.ts`

@@ -6,3 +6,4 @@ onnx>=1.16,<2
 onnxmltools>=1.13,<2
 skl2onnx>=1.17,<2
 packaging>=24,<26
+requests>=2.31,<3

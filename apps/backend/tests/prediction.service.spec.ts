@@ -135,6 +135,37 @@ describe('computePrediction', () => {
     expect(prediction.overUnder.suggestion).toBe('UNDER_2_5');
   });
 
+  it('premia una difesa realmente perfetta (0 gol subiti) invece di trattarla come "nessun dato" (regressione bug "|| 1")', () => {
+    // Bug corretto: `goalsConcededAvg / LEAGUE_AVG || 1` scambiava un vero 0
+    // (difesa perfetta, ma con lastResults valorizzato) per "nessun dato
+    // disponibile" a causa della falsy-ness di 0 in JavaScript, riportando la
+    // squadra a una forza neutra invece di premiarne la difesa. Qui la
+    // squadra ospite ha un'ottima difesa (0 gol subiti) su risultati reali:
+    // deve abbassare sensibilmente i gol attesi della squadra di casa
+    // rispetto a un'identica squadra ospite con una difesa neutra (1.35).
+    const strongDefenseAway = computePrediction({
+      match: buildMatch(),
+      homeForm: buildForm({ goalsScoredAvg: 2.0, goalsConcededAvg: 1.0 }),
+      awayForm: buildForm({ teamId: 'team-2', goalsScoredAvg: 1.0, goalsConcededAvg: 0 }),
+      headToHead: emptyH2H,
+      includeDebug: true,
+    });
+    const neutralDefenseAway = computePrediction({
+      match: buildMatch(),
+      homeForm: buildForm({ goalsScoredAvg: 2.0, goalsConcededAvg: 1.0 }),
+      awayForm: buildForm({ teamId: 'team-2', goalsScoredAvg: 1.0, goalsConcededAvg: 1.35 }),
+      headToHead: emptyH2H,
+      includeDebug: true,
+    });
+
+    expect(strongDefenseAway.debugMetrics?.expectedGoalsHome).toBeLessThan(
+      neutralDefenseAway.debugMetrics?.expectedGoalsHome as number
+    );
+    // Anche con 0 gol subiti reali, i gol attesi della squadra di casa non
+    // devono azzerarsi del tutto (floor minimo MIN_TEAM_STRENGTH).
+    expect(strongDefenseAway.debugMetrics?.expectedGoalsHome).toBeGreaterThan(0);
+  });
+
   it('la confidenza è compresa tra 0 e 100', () => {
     const prediction = computePrediction({
       match: buildMatch(),

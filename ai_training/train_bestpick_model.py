@@ -10,7 +10,7 @@ Obiettivo:
 
 Dataset atteso:
   il CSV deve contenere:
-    - le 16 feature numeriche nello STESSO identico ordine/semantica definite
+    - le 18 feature numeriche nello STESSO identico ordine/semantica definite
       in `apps/backend/src/types/ai.ts` e costruite dal backend tramite
       `apps/backend/src/ai/feature-builder.ts` / `buildCandidateFeatureSets`
     - una colonna `outcome` binaria (0/1), dove 1 indica che il candidato
@@ -21,7 +21,7 @@ Flusso:
   2. Esegue train/test split stratificato (20% test, seed fisso 42).
   3. Addestra `xgboost.XGBClassifier`.
   4. Stampa metriche minime di validazione (AUC e accuracy).
-  5. Esporta il modello in ONNX con input unico `features` shape [None, 16].
+  5. Esporta il modello in ONNX con input unico `features` shape [None, 18].
   6. Salva il file ONNX nel percorso passato con `--output`, pronto per essere
      usato dal backend via `AI_SUPERVISOR_MODEL_PATH`.
 
@@ -61,6 +61,8 @@ FEATURE_NAMES = [
     "marketSkew",
     "bookmakersCount",
     "insufficientData",
+    "historicalMarketAccuracy",
+    "historicalLeagueAccuracy",
 ]
 LABEL_COLUMN = "outcome"
 
@@ -102,8 +104,14 @@ def main() -> None:
     dataframe = pd.read_csv(input_path)
     validate_columns(dataframe)
 
-    x = dataframe[FEATURE_NAMES].astype("float32")
-    y = dataframe[LABEL_COLUMN].astype("int32")
+    # NOTA: si converte esplicitamente in array numpy (senza nomi di colonna)
+    # prima di addestrare XGBoost. Se si passa un DataFrame pandas, XGBoost
+    # salva i nomi delle colonne originali nel booster e onnxmltools fallisce
+    # in conversione (si aspetta i nomi standard "f0".."fN" generati da XGBoost
+    # quando riceve un array "anonimo"). Le colonne restano comunque nello
+    # STESSO ordine di FEATURE_NAMES, quindi la corrispondenza e' garantita.
+    x = dataframe[FEATURE_NAMES].astype("float32").to_numpy()
+    y = dataframe[LABEL_COLUMN].astype("int32").to_numpy()
 
     x_train, x_test, y_train, y_test = train_test_split(
         x,

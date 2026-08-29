@@ -14,7 +14,7 @@ import { logger } from '../utils/logger';
 
 const NEUTRAL_ACCURACY = 0.5;
 
-interface ActualOutcome {
+export interface ActualOutcome {
   homeGoals: number;
   awayGoals: number;
 }
@@ -113,7 +113,7 @@ function evaluateComboMultigoalAndResult(label: string, homeGoals: number, awayG
   return multigoalCorrect === null ? null : resultCorrect && multigoalCorrect;
 }
 
-function evaluateMarketOutcome(
+export function evaluateMarketOutcome(
   marketKey: string,
   outcomeLabel: string,
   markets: PredictionMarkets,

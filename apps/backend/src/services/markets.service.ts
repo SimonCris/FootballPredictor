@@ -38,6 +38,7 @@
  */
 import { MatchOutcome, PredictionMarkets, BestPick, MarketPick } from '../types/domain';
 import { MarketCandidate } from '../types/ai';
+import { env } from '../config/env';
 import { roundTo } from '../utils/normalize';
 
 /** Margine bookmaker tipico, usato per calcolare quote "eque" stimate per i mercati senza quota reale. */
@@ -183,6 +184,29 @@ export function oddsAttractiveness(odds: number): number {
   if (odds >= MIN_ATTRACTIVE_ODDS) return 1;
   const progress = (odds - 1) / (MIN_ATTRACTIVE_ODDS - 1);
   return Math.pow(progress, ODDS_ATTRACTIVENESS_EXPONENT);
+}
+
+/**
+ * Quota minima "invalicabile" sotto la quale un pronostico non può MAI
+ * diventare bestPick, indipendentemente da quanto probabile/sicuro appaia
+ * (es. "Over 0.5" al 95.9% ma a quota 1.01 non offre alcun ritorno reale a
+ * chi scommette). A differenza di `MIN_ATTRACTIVE_ODDS`/`oddsAttractiveness`
+ * (una penalizzazione "morbida" che riduce lo score ma non esclude mai un
+ * candidato), questa è una soglia rigida applicata come filtro finale, sia
+ * dal motore deterministico (`pickBestOverall`) sia dall'AI Supervisor
+ * (`evaluateAllCandidates`), così che nessuno dei due possa mai proporre un
+ * pronostico "banale" come bestPick, a prescindere da come l'eventuale
+ * modello ONNX lo abbia valutato. Configurabile via env `MIN_BEST_PICK_ODDS`
+ * (default 1.15, ragionevole compromesso tra sicurezza e ritorno minimo).
+ */
+export const MIN_BEST_PICK_ODDS = env.minBestPickOdds;
+
+/**
+ * Determina se una quota stimata soddisfa la soglia minima invalicabile
+ * (`MIN_BEST_PICK_ODDS`) per poter essere proposta come bestPick.
+ */
+export function isEligibleForBestPick(estimatedOdds: number): boolean {
+  return estimatedOdds >= MIN_BEST_PICK_ODDS;
 }
 
 /**
@@ -677,7 +701,16 @@ function pickBestOverall(
     ...c,
     score: scoreCandidateDeterministic(c),
   }));
-  const best = [...scored].sort((a, b) => b.score - a.score)[0];
+
+  // Filtro rigido: scarta le candidate sotto la quota minima invalicabile
+  // (MIN_BEST_PICK_ODDS), a prescindere dallo score. Se NESSUNA candidata la
+  // raggiunge (caso limite, partita con pronostici tutti fortemente
+  // sbilanciati), si ricade sull'intero elenco per garantire comunque una
+  // scelta piuttosto che nessun bestPick.
+  const eligible = scored.filter((c) => isEligibleForBestPick(c.estimatedOdds));
+  const pool = eligible.length > 0 ? eligible : scored;
+
+  const best = [...pool].sort((a, b) => b.score - a.score)[0];
 
   return {
     marketKey: best.marketKey,

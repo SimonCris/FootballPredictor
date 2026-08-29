@@ -6,6 +6,7 @@ import {
 import {
   buildMarketCandidates,
   scoreCandidateDeterministic,
+  isEligibleForBestPick,
 } from '../src/services/markets.service';
 import { computePrediction } from '../src/services/prediction.service';
 import { env } from '../src/config/env';
@@ -71,7 +72,7 @@ describe('ai-supervisor.service', () => {
     expect(result.aiSupervisor).toBeUndefined();
   });
 
-  it('in fallback sceglie la candidata con score deterministico pi� alto', async () => {
+  it('in fallback sceglie la candidata con score deterministico più alto tra quelle a quota >= soglia minima', async () => {
     env.aiSupervisorEnabled = true;
     env.aiSupervisorModelPath = 'models\\missing-test-model.onnx';
     const prediction = buildPrediction();
@@ -83,17 +84,55 @@ describe('ai-supervisor.service', () => {
     );
 
     const result = await evaluateAllCandidates(prediction, 'SA', candidates);
-    const expectedBest = [...candidates]
+
+    const eligibleCandidates = candidates.filter((c) => isEligibleForBestPick(c.estimatedOdds));
+    const pool = eligibleCandidates.length > 0 ? eligibleCandidates : candidates;
+    const expectedBest = [...pool]
       .sort((a, b) => scoreCandidateDeterministic(b) - scoreCandidateDeterministic(a))[0];
 
     expect(result.enabled).toBe(true);
     expect(result.usedFallback).toBe(true);
     expect(result.bestPick).toEqual(expectedBest);
+    expect(result.bestPick.estimatedOdds).toBeGreaterThanOrEqual(1.15);
     expect(result.scoreFallback).toBeCloseTo(scoreCandidateDeterministic(expectedBest), 10);
     expect(result.alternatives).toHaveLength(candidates.length);
     result.alternatives.forEach((alternative) => {
       expect(alternative.usedFallback).toBe(true);
       expect(alternative.scoreAI).toBeCloseTo(alternative.scoreFallback, 10);
     });
+  });
+
+  it('non sceglie mai come bestPick un candidato sotto la quota minima invalicabile, anche se il suo score è il più alto', async () => {
+    env.aiSupervisorEnabled = true;
+    env.aiSupervisorModelPath = 'models\\missing-test-model.onnx';
+    const prediction = buildPrediction();
+    const candidates = buildMarketCandidates(
+      prediction.markets,
+      prediction.estimatedOdds,
+      prediction.confidence,
+      prediction.dataQuality.insufficientData
+    );
+
+    // Simula il caso reale segnalato: un mercato "banale" (quota vicina a
+    // 1.00) con probabilità altissima ma score comunque il più alto di
+    // tutti, per garantire che il filtro lo escluda sempre dal bestPick.
+    const banalCandidate = {
+      marketKey: 'overUnder',
+      marketLabel: 'Under/Over',
+      outcomeLabel: 'Over 0.5',
+      probability: 95.9,
+      confidence: 26.6,
+      estimatedOdds: 1.01,
+      isCombo: false,
+    };
+    const inflatedCandidates = [
+      ...candidates,
+      { ...banalCandidate, confidence: 100 }, // score artificialmente massimizzato
+    ];
+
+    const result = await evaluateAllCandidates(prediction, 'SA', inflatedCandidates);
+
+    expect(result.bestPick.estimatedOdds).toBeGreaterThanOrEqual(1.15);
+    expect(result.bestPick.outcomeLabel).not.toBe('Over 0.5');
   });
 });

@@ -13,10 +13,21 @@
 
   <div *ngIf="prediction && match">
     <div class="best-pick-box" *ngIf="prediction.bestPick as bestPick">
-      <p class="best-pick-title">Pronostico più probabile e sicuro ({{ bestPick.marketLabel }})</p>
+      <p class="best-pick-title">
+        <ng-container *ngIf="prediction.aiSupervisor?.enabled && !prediction.aiSupervisor?.usedFallback; else deterministicTitle">
+          Pronostico calcolato dall'AI ({{ bestPick.marketLabel }})
+        </ng-container>
+        <ng-template #deterministicTitle>
+          Pronostico più probabile e sicuro ({{ bestPick.marketLabel }})
+        </ng-template>
+      </p>
       <p class="best-pick-value">
         {{ bestPick.outcomeLabel }} — {{ bestPick.probability }}% (confidenza {{ bestPick.confidence }}/100,
         quota stimata {{ bestPick.estimatedOdds }})
+      </p>
+      <p class="hint-text" *ngIf="prediction.aiSupervisor?.enabled && !prediction.aiSupervisor?.usedFallback">
+        Scelto dal modello AI Supervisor ({{ prediction.aiSupervisor?.modelVersion }}) tra tutti i mercati
+        calcolati per questa partita, considerando solo esiti con una quota minima ragionevole.
       </p>
     </div>
 

@@ -1,0 +1,112 @@
+<mat-toolbar color="primary">
+  <a mat-button routerLink="/">
+    <mat-icon>arrow_back</mat-icon>
+    Home
+  </a>
+  <span class="spacer"></span>
+  <span>Piano incrementale</span>
+  <a mat-button routerLink="/betting-ticket">
+    Schedina AI
+    <mat-icon>auto_awesome</mat-icon>
+  </a>
+</mat-toolbar>
+
+<div class="page-container">
+  <mat-card class="controls-card">
+    <mat-card-content class="controls-row">
+      <mat-form-field appearance="outline" class="field">
+        <mat-label>Importo giocato (€)</mat-label>
+        <input matInput type="number" min="1" step="1" [(ngModel)]="importoGiocato" name="importoGiocato" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="field">
+        <mat-label>Obiettivo finale (€)</mat-label>
+        <input matInput type="number" min="1" step="1" [(ngModel)]="obiettivo" name="obiettivo" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="field">
+        <mat-label>Quota media (opzionale)</mat-label>
+        <input matInput type="number" min="1.01" step="0.1" [(ngModel)]="quotaMedia" name="quotaMedia" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="field">
+        <mat-label>Settimane (opzionale)</mat-label>
+        <input matInput type="number" min="1" max="52" step="1" [(ngModel)]="settimane" name="settimane" />
+      </mat-form-field>
+
+      <button mat-raised-button color="primary" (click)="generate()" [disabled]="loading">
+        <mat-icon>trending_up</mat-icon>
+        Genera piano
+      </button>
+
+      <mat-spinner *ngIf="loading" diameter="28"></mat-spinner>
+    </mat-card-content>
+
+    <mat-card-content>
+      <p class="hint">
+        Solo la settimana 1 usa partite realmente disponibili dai provider gratuiti (che espongono
+        unicamente la prossima giornata). Le settimane successive sono una proiezione ottimistica:
+        assumono che ogni schedina precedente venga vinta e il capitale reinvestito, riutilizzando la
+        stessa qualità statistica media (quota media), non partite future realmente recuperate.
+      </p>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card *ngIf="errorMessage" class="error-card">
+    <mat-card-content>{{ errorMessage }}</mat-card-content>
+  </mat-card>
+
+  <mat-card *ngIf="plan" class="summary-card">
+    <mat-card-content class="summary-row">
+      <div class="summary-item">
+        <span class="label">Obiettivo</span>
+        <span class="value">{{ plan.obiettivo | number: '1.2-2' }} €</span>
+      </div>
+      <div class="summary-item">
+        <span class="label">Quota media</span>
+        <span class="value">{{ plan.quotaMedia | number: '1.3-3' }}</span>
+      </div>
+      <div class="summary-item">
+        <span class="label">Numero schedine</span>
+        <span class="value">{{ plan.tickets.length }}</span>
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card *ngIf="rows.length > 0" class="results-card">
+    <table mat-table [dataSource]="rows" class="mat-elevation-z2 full-width-table">
+      <ng-container matColumnDef="settimana">
+        <th mat-header-cell *matHeaderCellDef>Settimana</th>
+        <td mat-cell *matCellDef="let row">{{ row.settimana }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="quotaTotale">
+        <th mat-header-cell *matHeaderCellDef>Quota totale</th>
+        <td mat-cell *matCellDef="let row">{{ row.quotaTotale | number: '1.3-3' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="importoGiocato">
+        <th mat-header-cell *matHeaderCellDef>Importo giocato</th>
+        <td mat-cell *matCellDef="let row">{{ row.importoGiocato | number: '1.2-2' }} €</td>
+      </ng-container>
+
+      <ng-container matColumnDef="vincitaPotenziale">
+        <th mat-header-cell *matHeaderCellDef>Vincita potenziale</th>
+        <td mat-cell *matCellDef="let row">{{ row.vincitaPotenziale | number: '1.2-2' }} €</td>
+      </ng-container>
+
+      <ng-container matColumnDef="affidabilitaTotale">
+        <th mat-header-cell *matHeaderCellDef>Affidabilità</th>
+        <td mat-cell *matCellDef="let row">{{ row.affidabilitaTotale | number: '1.0-0' }}/100</td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+      <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+    </table>
+  </mat-card>
+
+  <p *ngIf="!plan && !loading && !errorMessage" class="empty-state">
+    Imposta importo giocato e obiettivo finale (quota media e settimane sono opzionali, calcolate
+    automaticamente se omesse) e premi "Genera piano".
+  </p>
+</div>

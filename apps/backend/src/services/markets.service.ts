@@ -42,7 +42,7 @@ import { env } from '../config/env';
 import { roundTo } from '../utils/normalize';
 
 /** Margine bookmaker tipico, usato per calcolare quote "eque" stimate per i mercati senza quota reale. */
-const BOOKMAKER_MARGIN = 1.07;
+export const BOOKMAKER_MARGIN = 1.07;
 /** Numero massimo di gol per squadra considerato nelle griglie di Poisson sull'intera partita. */
 const MAX_GOALS = 6;
 /** Numero massimo di gol per squadra considerato nelle griglie di Poisson per singolo tempo (PT/ST). */
@@ -163,7 +163,7 @@ function spreadConfidence(sortedProbabilities: number[]): number {
 }
 
 /** Quota "equa" stimata (nessuna quota reale di mercato disponibile per questi mercati secondari). */
-function fairOdds(probabilityPercent: number): number {
+export function fairOdds(probabilityPercent: number): number {
   return Math.max(1.01, roundTo(100 / probabilityPercent / BOOKMAKER_MARGIN, 2));
 }
 
@@ -443,6 +443,79 @@ export function computeAllMarkets({
   const bestPick = pickBestOverall(markets, mainEstimatedOdds, mainConfidence, insufficientData);
 
   return { markets, bestPick };
+}
+
+/** Le tre combinazioni di doppia chance possibili. */
+export type DoubleChanceOutcome = 'oneOrDraw' | 'drawOrTwo' | 'oneOrTwo';
+
+/**
+ * Calcola la probabilità (0-100) dell'evento CONGIUNTO "doppia chance E
+ * Over/Under su una linea gol arbitraria", usando la stessa griglia
+ * congiunta di Poisson (gol casa x gol trasferta) già usata per tutti gli
+ * altri mercati combo del motore (vedi combos.* sopra), invece di assumere
+ * (erroneamente) indipendenza statistica tra i due eventi tramite un
+ * semplice prodotto delle probabilità marginali: doppia chance e Over/Under
+ * sono infatti correlati (es. "Under 1.5" è compatibile solo con gli esiti
+ * 0-0, 1-0, 0-1, che a loro volta determinano parzialmente l'esito 1X2).
+ *
+ * Usata da services/betting-ai.service.ts per generare il mercato "Doppia
+ * Chance IN & Over/Under 1.5" della schedina AI con una probabilità
+ * matematicamente esatta anziché una stima approssimata.
+ */
+export function computeDoubleChanceOverUnderJoint(
+  expectedGoalsHome: number,
+  expectedGoalsAway: number,
+  doubleChanceOutcome: DoubleChanceOutcome,
+  line: number,
+  direction: 'over' | 'under'
+): number {
+  const grid = buildScoreGrid(expectedGoalsHome, expectedGoalsAway);
+
+  const matchesDoubleChance = (outcome: MatchOutcome): boolean => {
+    if (doubleChanceOutcome === 'oneOrDraw') return outcome === '1' || outcome === 'X';
+    if (doubleChanceOutcome === 'drawOrTwo') return outcome === 'X' || outcome === '2';
+    return outcome === '1' || outcome === '2';
+  };
+
+  const jointProbability = grid
+    .filter((cell) => {
+      const totalGoals = cell.home + cell.away;
+      const isOver = totalGoals > line;
+      return matchesDoubleChance(outcomeOf(cell.home, cell.away)) && (direction === 'over' ? isOver : !isOver);
+    })
+    .reduce((sum, cell) => sum + cell.prob, 0);
+
+  return roundTo(jointProbability * 100, 1);
+}
+
+/**
+ * Calcola la probabilità (0-100) dell'evento CONGIUNTO "doppia chance E
+ * Both Teams To Score (Gol/NoGol)", con la stessa logica esatta di
+ * `computeDoubleChanceOverUnderJoint` sopra (griglia di Poisson congiunta,
+ * non prodotto di probabilità marginali indipendenti).
+ */
+export function computeDoubleChanceBttsJoint(
+  expectedGoalsHome: number,
+  expectedGoalsAway: number,
+  doubleChanceOutcome: DoubleChanceOutcome,
+  bttsOutcome: 'yes' | 'no'
+): number {
+  const grid = buildScoreGrid(expectedGoalsHome, expectedGoalsAway);
+
+  const matchesDoubleChance = (outcome: MatchOutcome): boolean => {
+    if (doubleChanceOutcome === 'oneOrDraw') return outcome === '1' || outcome === 'X';
+    if (doubleChanceOutcome === 'drawOrTwo') return outcome === 'X' || outcome === '2';
+    return outcome === '1' || outcome === '2';
+  };
+
+  const jointProbability = grid
+    .filter((cell) => {
+      const bttsYes = cell.home > 0 && cell.away > 0;
+      return matchesDoubleChance(outcomeOf(cell.home, cell.away)) && (bttsOutcome === 'yes' ? bttsYes : !bttsYes);
+    })
+    .reduce((sum, cell) => sum + cell.prob, 0);
+
+  return roundTo(jointProbability * 100, 1);
 }
 
 /**

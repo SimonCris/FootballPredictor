@@ -1,0 +1,63 @@
+.spacer {
+  flex: 1 1 auto;
+}
+
+.page-container {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.controls-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.amount-field {
+  width: 200px;
+}
+
+.error-card {
+  background-color: #fdecea;
+  color: #611a15;
+}
+
+.summary-row {
+  display: flex;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.summary-item .label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.6);
+  text-transform: uppercase;
+}
+
+.summary-item .value {
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.summary-item .value.highlight {
+  color: #2e7d32;
+}
+
+.full-width-table {
+  width: 100%;
+}
+
+.empty-state {
+  padding: 16px;
+  text-align: center;
+  color: rgba(0, 0, 0, 0.6);
+}

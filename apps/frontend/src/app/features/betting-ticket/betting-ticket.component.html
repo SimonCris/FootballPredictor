@@ -1,0 +1,97 @@
+<mat-toolbar color="primary">
+  <a mat-button routerLink="/">
+    <mat-icon>arrow_back</mat-icon>
+    Home
+  </a>
+  <span class="spacer"></span>
+  <span>Schedina AI</span>
+  <a mat-button routerLink="/betting-plan">
+    Piano incrementale
+    <mat-icon>trending_up</mat-icon>
+  </a>
+</mat-toolbar>
+
+<div class="page-container">
+  <mat-card class="controls-card">
+    <mat-card-content class="controls-row">
+      <mat-form-field appearance="outline" class="amount-field">
+        <mat-label>Importo giocato (€)</mat-label>
+        <input matInput type="number" min="1" step="1" [(ngModel)]="importoGiocato" name="importoGiocato" />
+      </mat-form-field>
+
+      <button mat-raised-button color="primary" (click)="generate()" [disabled]="loading">
+        <mat-icon>auto_awesome</mat-icon>
+        Genera schedina AI
+      </button>
+
+      <mat-spinner *ngIf="loading" diameter="28"></mat-spinner>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card *ngIf="errorMessage" class="error-card">
+    <mat-card-content>{{ errorMessage }}</mat-card-content>
+  </mat-card>
+
+  <mat-card *ngIf="ticket" class="summary-card">
+    <mat-card-content class="summary-row">
+      <div class="summary-item">
+        <span class="label">Quota totale</span>
+        <span class="value">{{ ticket.quotaTotale | number: '1.3-3' }}</span>
+      </div>
+      <div class="summary-item">
+        <span class="label">Importo giocato</span>
+        <span class="value">{{ ticket.importoGiocato | number: '1.2-2' }} €</span>
+      </div>
+      <div class="summary-item">
+        <span class="label">Vincita potenziale</span>
+        <span class="value highlight">{{ ticket.vincitaPotenziale | number: '1.2-2' }} €</span>
+      </div>
+      <div class="summary-item">
+        <span class="label">Affidabilità totale</span>
+        <span class="value">{{ ticket.affidabilitaTotale | number: '1.0-0' }}/100</span>
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card *ngIf="ticket" class="results-card">
+    <table mat-table [dataSource]="ticket.eventi" class="mat-elevation-z2 full-width-table">
+      <ng-container matColumnDef="campionato">
+        <th mat-header-cell *matHeaderCellDef>Campionato</th>
+        <td mat-cell *matCellDef="let evento">{{ evento.campionato }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="partita">
+        <th mat-header-cell *matHeaderCellDef>Partita</th>
+        <td mat-cell *matCellDef="let evento">{{ evento.partita }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="mercato">
+        <th mat-header-cell *matHeaderCellDef>Mercato</th>
+        <td mat-cell *matCellDef="let evento">{{ evento.mercato }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="giocata">
+        <th mat-header-cell *matHeaderCellDef>Giocata</th>
+        <td mat-cell *matCellDef="let evento">{{ evento.giocata }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="quota">
+        <th mat-header-cell *matHeaderCellDef>Quota</th>
+        <td mat-cell *matCellDef="let evento">{{ evento.quota | number: '1.2-2' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="affidabilita">
+        <th mat-header-cell *matHeaderCellDef>Affidabilità</th>
+        <td mat-cell *matCellDef="let evento">{{ evento.affidabilita | number: '1.0-0' }}/100</td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+      <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+    </table>
+  </mat-card>
+
+  <p *ngIf="!ticket && !loading && !errorMessage" class="empty-state">
+    Imposta l'importo giocato e premi "Genera schedina AI" per ottenere una schedina calcolata dal
+    modello statistico/AI su 5-7 partite ad alta affidabilità della prossima giornata.
+  </p>
+</div>

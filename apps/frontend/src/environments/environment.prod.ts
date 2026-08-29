@@ -8,5 +8,6 @@ export const environment = {
     matchday: 15 * 60 * 1000,
     prediction: 15 * 60 * 1000,
     topPredictions: 15 * 60 * 1000,
+    betting: 15 * 60 * 1000,
   },
 };

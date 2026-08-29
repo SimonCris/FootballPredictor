@@ -506,6 +506,8 @@ export function computePrediction({
     expectedTotalGoals,
     probabilityOver: roundTo(overProbability * 100, 1),
     probabilityUnder: roundTo(underProbability * 100, 1),
+    expectedGoalsHome: roundTo(expectedGoalsHome, 3),
+    expectedGoalsAway: roundTo(expectedGoalsAway, 3),
   };
 
   // Step 9: BTTS (Both Teams To Score), derivato matematicamente dal modello

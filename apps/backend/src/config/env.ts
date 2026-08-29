@@ -107,4 +107,20 @@ export const env = {
   httpMaxRetries: getEnvInt('HTTP_MAX_RETRIES', 2),
 
   corsOrigin: getEnv('CORS_ORIGIN', 'http://localhost:4200'),
+
+  // CHANGE_ME (opzionale): parametri del generatore di schedine AI
+  // (services/betting-ai.service.ts). Controllano il range di quote sia
+  // per il singolo evento sia per la schedina completa, così da riprodurre
+  // lo stile "sicuro" di una schedina reale (eventi a quota bassa, quota
+  // totale moderata). Vedi README per il significato di ciascun parametro.
+  bettingMinSingleOdds: getEnvFloat('BETTING_MIN_SINGLE_ODDS', 1.16),
+  bettingMaxSingleOdds: getEnvFloat('BETTING_MAX_SINGLE_ODDS', 1.5),
+  bettingMinTotalOdds: getEnvFloat('BETTING_MIN_TOTAL_ODDS', 4.0),
+  bettingMaxTotalOdds: getEnvFloat('BETTING_MAX_TOTAL_ODDS', 5.0),
+  bettingMinEvents: getEnvInt('BETTING_MIN_EVENTS', 5),
+  bettingMaxEvents: getEnvInt('BETTING_MAX_EVENTS', 7),
+  // Affidabilità minima (0-100, spread di confidenza + probabilità) sotto la
+  // quale un evento viene considerato troppo rischioso e scartato a priori,
+  // indipendentemente dalla quota.
+  bettingMinReliability: getEnvFloat('BETTING_MIN_RELIABILITY', 55),
 };

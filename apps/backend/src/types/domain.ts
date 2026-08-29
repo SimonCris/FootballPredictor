@@ -173,6 +173,15 @@ export interface Prediction {
     /** Probabilità percentuale di Over/Under sulla linea usata (default 2.5), dopo il blend con il mercato "totals" reale se disponibile. */
     probabilityOver: number;
     probabilityUnder: number;
+    /**
+     * Gol attesi (Poisson) per la sola squadra di casa/trasferta, sempre
+     * presenti (a differenza di `debugMetrics`, disponibile solo in
+     * sviluppo). Usati da moduli che necessitano della griglia di Poisson
+     * completa per calcolare probabilità congiunte esatte (es.
+     * services/betting-ai.service.ts per i mercati combo della schedina AI).
+     */
+    expectedGoalsHome: number;
+    expectedGoalsAway: number;
   };
   /**
    * Doppia chance (1X, X2, 12), derivata matematicamente sommando le

@@ -11,5 +11,6 @@ export const environment = {
     matchday: 15 * 60 * 1000, // 15min, come CACHE_TTL_MATCHDAY
     prediction: 15 * 60 * 1000, // 15min, come CACHE_TTL_PREDICTIONS
     topPredictions: 15 * 60 * 1000, // 15min, coerente con matchday/predictions
+    betting: 15 * 60 * 1000, // 15min: schedina/piano AI, coerenti con la durata della giornata corrente
   },
 };

@@ -3,7 +3,13 @@
  * verifica che ogni mercato calcolato sia statisticamente coerente
  * (probabilità che sommano al 100%, best pick coerente, ecc.).
  */
-import { computeAllMarkets, isEligibleForBestPick, MIN_BEST_PICK_ODDS } from '../src/services/markets.service';
+import {
+  computeAllMarkets,
+  computeDoubleChanceBttsJoint,
+  computeDoubleChanceOverUnderJoint,
+  isEligibleForBestPick,
+  MIN_BEST_PICK_ODDS,
+} from '../src/services/markets.service';
 
 function buildInput(overrides: Partial<Parameters<typeof computeAllMarkets>[0]> = {}) {
   return {
@@ -97,5 +103,62 @@ describe('computeAllMarkets', () => {
     expect(isEligibleForBestPick(MIN_BEST_PICK_ODDS + 0.5)).toBe(true);
     expect(isEligibleForBestPick(MIN_BEST_PICK_ODDS - 0.01)).toBe(false);
     expect(isEligibleForBestPick(1.01)).toBe(false);
+  });
+});
+
+describe('computeDoubleChanceOverUnderJoint', () => {
+  it('la probabilità congiunta è sempre <= alla probabilità marginale di ciascun evento singolo', () => {
+    const expectedGoalsHome = 1.6;
+    const expectedGoalsAway = 1.1;
+    const { markets } = computeAllMarkets(
+      buildInput({ expectedGoalsHome, expectedGoalsAway })
+    );
+
+    const joint = computeDoubleChanceOverUnderJoint(
+      expectedGoalsHome,
+      expectedGoalsAway,
+      'oneOrDraw',
+      1.5,
+      'over'
+    );
+
+    // La probabilità congiunta P(1X e Over 1.5) non può mai superare né
+    // P(1X) né P(Over 1.5) prese singolarmente (proprietà base di probabilità).
+    const overLine1_5 = markets.overUnder.lines.find((l) => l.line === 1.5);
+    expect(overLine1_5).toBeDefined();
+    expect(joint).toBeLessThanOrEqual(markets.doubleChance.oneOrDraw + 0.1);
+    expect(joint).toBeLessThanOrEqual((overLine1_5?.over ?? 100) + 0.1);
+    expect(joint).toBeGreaterThanOrEqual(0);
+  });
+
+  it('over + under congiunti con lo stesso lato di doppia chance sommano alla probabilità della doppia chance', () => {
+    const expectedGoalsHome = 1.8;
+    const expectedGoalsAway = 1.2;
+    const over = computeDoubleChanceOverUnderJoint(expectedGoalsHome, expectedGoalsAway, 'drawOrTwo', 1.5, 'over');
+    const under = computeDoubleChanceOverUnderJoint(expectedGoalsHome, expectedGoalsAway, 'drawOrTwo', 1.5, 'under');
+    const { markets } = computeAllMarkets(buildInput({ expectedGoalsHome, expectedGoalsAway }));
+
+    // Over e Under sono esiti mutuamente esclusivi ed esaustivi rispetto alla
+    // stessa doppia chance, quindi la loro somma deve coincidere (a meno di
+    // arrotondamenti) con la probabilità marginale della doppia chance.
+    expect(over + under).toBeCloseTo(markets.doubleChance.drawOrTwo, 0);
+  });
+});
+
+describe('computeDoubleChanceBttsJoint', () => {
+  it('sì + no congiunti con la stessa doppia chance sommano alla probabilità della doppia chance', () => {
+    const expectedGoalsHome = 1.4;
+    const expectedGoalsAway = 1.3;
+    const yes = computeDoubleChanceBttsJoint(expectedGoalsHome, expectedGoalsAway, 'oneOrTwo', 'yes');
+    const no = computeDoubleChanceBttsJoint(expectedGoalsHome, expectedGoalsAway, 'oneOrTwo', 'no');
+    const { markets } = computeAllMarkets(buildInput({ expectedGoalsHome, expectedGoalsAway }));
+
+    expect(yes + no).toBeCloseTo(markets.doubleChance.oneOrTwo, 0);
+  });
+
+  it('con un attacco casalingo dominante, "DC 1X & GG" ha probabilità coerente (mai negativa né oltre 100)', () => {
+    const joint = computeDoubleChanceBttsJoint(3.0, 0.2, 'oneOrDraw', 'yes');
+    expect(joint).toBeGreaterThanOrEqual(0);
+    expect(joint).toBeLessThanOrEqual(100);
   });
 });

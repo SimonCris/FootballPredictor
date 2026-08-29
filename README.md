@@ -15,6 +15,7 @@ confidenza, quota stimata) per ogni partita.
 - [Test](#test)
 - [API REST del backend](#api-rest-del-backend)
 - [Algoritmo di pronostico](#algoritmo-di-pronostico)
+- [Schedina AI e piano incrementale](#schedina-ai-e-piano-incrementale)
 - [Provider dati esterni e fallback](#provider-dati-esterni-e-fallback)
 - [Note legali](#note-legali)
 
@@ -41,6 +42,8 @@ confidenza, quota stimata) per ogni partita.
         features/home/                # select campionato + tabella partite
         features/match-detail/        # dialog dettaglio partita e pronostico
         features/top-predictions/     # aggregazione top pronostici + grafico
+        features/betting-ticket/      # schedina AI singola (5-7 eventi, mercati sicuri)
+        features/betting-plan/        # piano di scommesse incrementali
 ```
 
 ## Requisiti
@@ -142,6 +145,12 @@ curl "http://localhost:3000/api/match/football-data:12345/predictions"
 
 # Top 3 pronostici aggregati tra i top 5 campionati
 curl "http://localhost:3000/api/top-predictions?n=3"
+
+# Schedina AI singola: 5-7 eventi, mercati sicuri (DC, DC+O/U 1.5, 1X2, DC+GG), quota totale 4.00-5.00
+curl "http://localhost:3000/api/betting/ticket?importoGiocato=10"
+
+# Piano di scommesse incrementali (settimane e quotaMedia opzionali, calcolati automaticamente se omessi)
+curl "http://localhost:3000/api/betting/plan?importoGiocato=10&obiettivo=1000&settimane=8&quotaMedia=4.5"
 ```
 
 Codici campionato supportati (vedi `apps/backend/src/config/leagues.ts`): `SA` (Serie A), `PL`
@@ -213,6 +222,40 @@ motore è un **ensemble statistico deterministico e trasparente** che integra pi
 in futuro si vorrà costruire un vero modello addestrato, servirebbe prima un servizio che
 persista i risultati finali delle partite (status `FINISHED`) insieme alle feature calcolate al
 momento del pronostico, per costruire un dataset di addestramento reale.
+
+## Schedina AI e piano incrementale
+
+Modulo aggiuntivo (`apps/backend/src/services/betting-ai.service.ts`) che riusa il motore
+pronostici esistente (incluso l'AI Supervisor ONNX se abilitato) come "selettore e validatore" di
+una schedina a 5-7 eventi, senza reinventare la logica di calcolo delle probabilità:
+
+1. **Selezione partite**: recupera la prossima giornata di tutti i campionati configurati e calcola
+   il pronostico completo per ciascuna partita (stessa pipeline di `/match/:id/predictions`).
+2. **Mercati "sicuri" candidati per ogni partita** (uno scelto per partita, il più affidabile):
+   - Doppia Chance (1X o X2, mai "12", il lato più probabile tra i due).
+   - Doppia Chance & Over/Under 1.5 gol (probabilità congiunta esatta via griglia di Poisson
+     bivariata, non una moltiplicazione approssimata delle marginali).
+   - Esito Finale 1X2 (quota reale di mercato se disponibile, altrimenti quota equa del modello).
+   - Doppia Chance & Entrambe Segnano (sempre "Sì", stessa griglia congiunta esatta).
+3. **Filtri**: solo eventi con quota singola tra `BETTING_MIN_SINGLE_ODDS`/`BETTING_MAX_SINGLE_ODDS`
+   (default 1.16-1.50) e affidabilità minima `BETTING_MIN_RELIABILITY` (default 55/100),
+   dove affidabilità = probabilità × fattore di confidenza × penalità per dati insufficienti.
+4. **Costruzione schedina**: ricerca locale limitata (max 60 iterazioni) che seleziona/scambia
+   eventi tra i candidati per portare la quota totale (prodotto delle quote singole) nel range
+   `BETTING_MIN_TOTAL_ODDS`-`BETTING_MAX_TOTAL_ODDS` (default 4.00-5.00), preferendo sempre gli
+   eventi più affidabili. Se il pool di partite disponibili nel weekend non lo consente, restituisce
+   il miglior risultato possibile e registra un warning nei log (limite reale di disponibilità
+   partite, non un bug).
+5. **Piano incrementale** (`GET /api/betting/plan`): proietta più schedine settimanali assumendo che
+   ciascuna vinca e il capitale venga reinvestito (capitale composto) verso un obiettivo finale.
+   **Solo la prima settimana usa partite realmente recuperate dai provider gratuiti** (che espongono
+   solo la prossima giornata): le settimane successive sono una proiezione statistica ottimistica
+   che riusa la stessa quota media, non fixture future realmente scaricate. Questo limite è
+   documentato nel codice e nella UI (pagina "Piano incrementale").
+
+Configurazione in `.env` (vedi `.env.example`): `BETTING_MIN_SINGLE_ODDS`, `BETTING_MAX_SINGLE_ODDS`,
+`BETTING_MIN_TOTAL_ODDS`, `BETTING_MAX_TOTAL_ODDS`, `BETTING_MIN_EVENTS`, `BETTING_MAX_EVENTS`,
+`BETTING_MIN_RELIABILITY`.
 
 ## Provider dati esterni e fallback
 
